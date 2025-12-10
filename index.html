@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Product Management App</title>
+
+  <style>
+    :root{
+      --bg:#f6f8fb;
+      --card:#fff;
+      --accent:#2563eb;
+      --muted:#64748b;
+      --danger:#ef4444;
+      --success:#10b981;
+      --radius:12px;
+      font-family: Inter, system-ui, sans-serif;
+    }
+
+    body{
+      margin:0;
+      padding:26px;
+      background:linear-gradient(180deg,var(--bg),#e9edf3);
+      color:#0f172a;
+    }
+
+    .wrap{
+      max-width:900px;
+      margin:20px auto;
+      background:var(--card);
+      padding:24px;
+      border-radius:var(--radius);
+      box-shadow:0 8px 26px rgba(0,0,0,0.06);
+    }
+
+    h1{ margin:0 0 8px 0; font-size:24px; }
+    .lead{ margin:0 0 18px 0; color:var(--muted); }
+
+    /* Form */
+    form.row{
+      display:flex;
+      gap:10px;
+      margin-bottom:18px;
+    }
+
+    input[type="text"]{
+      flex:1;
+      padding:11px 14px;
+      border-radius:8px;
+      border:1px solid #d5d8de;
+      font-size:15px;
+    }
+    input[type="text"]:focus{
+      outline:none;
+      border-color:var(--accent);
+      box-shadow:0 0 0 4px rgba(37,99,235,0.12);
+    }
+
+    button.btn{
+      padding:11px 16px;
+      border:none;
+      border-radius:8px;
+      background:var(--accent);
+      color:white;
+      cursor:pointer;
+      font-weight:600;
+    }
+    button.btn:disabled{
+      opacity:0.6;
+      cursor:not-allowed;
+    }
+
+    /* Table */
+    table{ width:100%; border-collapse:collapse; margin-top:10px; }
+    th, td{ padding:12px 10px; border-bottom:1px solid #e8ecf2; }
+    th{ color:var(--muted); font-size:13px; text-transform:uppercase; letter-spacing:0.03em; }
+
+    td.actions{ width:220px; white-space:nowrap; }
+
+    .action-btn{
+      padding:8px 10px;
+      border-radius:8px;
+      border:none;
+      cursor:pointer;
+      font-weight:600;
+      margin-right:8px;
+    }
+    .edit{ background:#f3f4f6; color:#0f172a; }
+    .save{ background:var(--success); color:white; }
+    .delete{ background:var(--danger); color:white; }
+
+    .edit-input{
+      width:100%;
+      padding:8px 10px;
+      border-radius:6px;
+      border:1px solid #d7dce3;
+      font-size:14px;
+    }
+
+    #status{
+      margin-top:6px;
+      color:var(--muted);
+      font-size:13px;
+    }
+
+    @media(max-width:560px){
+      .wrap{ padding:16px; }
+      td.actions{ width:auto; }
+      .action-btn{ margin-bottom:6px; }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+    <h1>Product Management App</h1>
+    <p class="lead">Manage products stored in your Supabase database.</p>
+
+    <!-- Add Product -->
+    <form class="row" id="formAdd" onsubmit="return false;">
+      <input type="text" id="productName" placeholder="Enter product name" />
+      <button class="btn" id="btnAdd">Add Product</button>
+    </form>
+
+    <div id="status">Connecting to Supabase…</div>
+
+    <!-- Products Table -->
+    <table>
+      <thead>
+        <tr>
+          <th style="width:60px;">ID</th>
+          <th>Product Name</th>
+          <th class="actions">Actions</th>
+        </tr>
+      </thead>
+      <tbody id="tbodyProducts"></tbody>
+    </table>
+  </div>
+
+  <!-- Supabase -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js/dist/umd/supabase.js"></script>
+
+  <script>
+    /* -----------------------------
+       Supabase Connection
+    ----------------------------- */
+
+    const { createClient } = supabase;
+
+    const SUPABASE_URL = "https://usnzqwsvpuxwbhxejiqy.supabase.co";
+    const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVzbnpxd3N2cHV4d2JoeGVqaXF5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjUzNzYyMzksImV4cCI6MjA4MDk1MjIzOX0.qKexjOjqp99gcnQSHJPsSb6ue5hgGWYhrDLGGROoA0o";
+
+    const db = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    const s = (msg, err=false)=>{
+      const el = document.getElementById("status");
+      el.textContent = msg;
+      el.style.color = err ? "var(--danger)" : "var(--muted)";
+    }
+
+    const tbody = document.getElementById("tbodyProducts");
+    const btnAdd = document.getElementById("btnAdd");
+    const inputName = document.getElementById("productName");
+
+    /* -----------------------------
+       Fetch products
+    ----------------------------- */
+    async function loadProducts(){
+      s("Loading products…");
+      const { data, error } = await db.from("products").select("*").order("id");
+
+      if(error){
+        s("Failed to load products: " + error.message, true);
+        return;
+      }
+
+      render(data);
+      s("Products loaded.");
+    }
+
+    /* -----------------------------
+       Render table
+    ----------------------------- */
+    function render(list){
+      tbody.innerHTML = "";
+
+      if(list.length === 0){
+        tbody.innerHTML = `
+          <tr><td colspan="3" style="padding:16px; color:var(--muted);">
+            No products found.
+          </td></tr>
+        `;
+        return;
+      }
+
+      for(const p of list){
+        const tr = document.createElement("tr");
+
+        tr.innerHTML = `
+          <td>${p.id}</td>
+          <td class="cell-name">${escape(p.name)}</td>
+          <td class="actions"></td>
+        `;
+
+        const actions = tr.querySelector(".actions");
+
+        const btnEdit = document.createElement("button");
+        btnEdit.textContent = "Edit";
+        btnEdit.className = "action-btn edit";
+
+        const btnDelete = document.createElement("button");
+        btnDelete.textContent = "Delete";
+        btnDelete.className = "action-btn delete";
+
+        btnEdit.onclick = ()=> editRow(tr, p);
+        btnDelete.onclick = ()=> removeProduct(p.id);
+
+        actions.appendChild(btnEdit);
+        actions.appendChild(btnDelete);
+
+        tbody.appendChild(tr);
+      }
+    }
+
+    /* -----------------------------
+       Add Product
+    ----------------------------- */
+    async function addProduct(){
+      const name = inputName.value.trim();
+      if(!name) return alert("Enter a product name.");
+
+      btnAdd.disabled = true;
+      s("Adding product…");
+
+      const { error } = await db.from("products").insert([{ name }]);
+      btnAdd.disabled = false;
+
+      if(error){
+        s("Failed to add: " + error.message, true);
+        return;
+      }
+
+      inputName.value = "";
+      loadProducts();
+      s("Product added.");
+    }
+
+    /* -----------------------------
+       Delete Product
+    ----------------------------- */
+    async function removeProduct(id){
+      if(!confirm("Delete product?")) return;
+
+      s("Deleting…");
+      const { error } = await db.from("products").delete().eq("id", id);
+
+      if(error){
+        s("Error: " + error.message, true);
+        return;
+      }
+
+      s("Product deleted.");
+      loadProducts();
+    }
+
+    /* -----------------------------
+       Edit product inline
+    ----------------------------- */
+    function editRow(row, product){
+      const nameCell = row.querySelector(".cell-name");
+      const actionsCell = row.querySelector(".actions");
+
+      const oldName = product.name;
+
+      nameCell.innerHTML = `
+        <input class="edit-input" type="text" value="${escape(oldName)}">
+      `;
+
+      actionsCell.innerHTML = "";
+
+      const btnSave = document.createElement("button");
+      btnSave.textContent = "Save";
+      btnSave.className = "action-btn save";
+
+      const btnCancel = document.createElement("button");
+      btnCancel.textContent = "Cancel";
+      btnCancel.className = "action-btn edit";
+
+      btnSave.onclick = ()=> updateProduct(product.id, nameCell.querySelector("input").value.trim());
+      btnCancel.onclick = ()=> loadProducts();
+
+      actionsCell.appendChild(btnSave);
+      actionsCell.appendChild(btnCancel);
+
+      nameCell.querySelector("input").focus();
+    }
+
+    async function updateProduct(id, newName){
+      if(!newName) return alert("Name cannot be empty.");
+
+      s("Updating…");
+
+      const { error } = await db.from("products").update({ name:newName }).eq("id", id);
+
+      if(error){
+        s("Failed to update: " + error.message, true);
+        return;
+      }
+
+      s("Product updated.");
+      loadProducts();
+    }
+
+    /* ----------------------------- */
+    const escape = (str)=> str.replace(/[&<>"']/g, m=>(
+      { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[m]
+    ));
+    /* ----------------------------- */
+
+    /* Init */
+    loadProducts();
+
+    btnAdd.onclick = addProduct;
+    inputName.onkeydown = (e)=>{ if(e.key==="Enter") addProduct(); }
+  </script>
+
+</body>
+</html>
